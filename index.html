@@ -104,7 +104,10 @@
     if (navigator.onLine === false) sinConexion();
     else {
       // ?app=1 le dice a la app que ya está instalada, para no sugerir instalarla otra vez.
-      f.src = APP + (instalada ? '?app=1' : '');
+      var params = [];
+      if (instalada) params.push('app=1');
+      if (/[?&]diag=1/.test(location.search)) params.push('diag=1'); // diagnóstico remoto
+      f.src = APP + (params.length ? '?' + params.join('&') : '');
       // Prueba real de conexión contra el propio dominio (el service worker no la responde desde caché).
       fetch('manifest.webmanifest?ping=' + Date.now(), { cache: 'no-store' }).catch(sinConexion);
     }
