@@ -16,12 +16,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <style>
     html, body { margin: 0; height: 100%; background: #fff; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-    iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    /* Marco normal (no fijo): en iPhone, los campos dentro de un marco fijo no siempre reciben el toque.
+       width 1px + min-width 100% evita que Safari ensanche el marco más que la pantalla. */
+    iframe { display: block; border: 0; width: 1px; min-width: 100%; height: 100vh; height: 100dvh; }
 
     /* Portada de carga */
     .loader { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: #fff; transition: opacity .35s;
       background-image: radial-gradient(rgba(17,17,19,.07) 1px, transparent 1.2px); background-size: 22px 22px; }
     .loader.hide { opacity: 0; pointer-events: none; }
+    .loader.gone, .install[hidden] { display: none; }
     .box { text-align: center; color: #6b6b73; font-size: 13px; padding: 24px; }
     .box img { width: 220px; max-width: 64vw; animation: p 1.4s ease-in-out infinite; }
     .box p { letter-spacing: 2px; text-transform: uppercase; font-size: 11px; margin: 18px 0 0; }
@@ -79,7 +82,14 @@
     var offline = false;
     $('alt').href = APP;
     $('reintentar').onclick = function () { location.reload(); };
-    f.onload = function () { setTimeout(function () { if (!offline) $('loader').classList.add('hide'); }, 600); };
+    f.onload = function () {
+      setTimeout(function () {
+        if (offline) return;
+        $('loader').classList.add('hide');
+        // Se retira del todo para que nada quede encima de la app.
+        setTimeout(function () { if (!offline) $('loader').classList.add('gone'); }, 400);
+      }, 600);
+    };
     setTimeout(function () { box.classList.add('slow'); }, 9000);
 
     // Sin conexión: la portada abre desde el celular, pero la app necesita internet.
@@ -88,7 +98,7 @@
       f.removeAttribute('src');
       box.classList.add('offline');
       $('estado').textContent = 'Sin conexión a internet';
-      $('loader').classList.remove('hide');
+      $('loader').classList.remove('hide', 'gone');
       window.addEventListener('online', function () { location.reload(); });
     }
     if (navigator.onLine === false) sinConexion();
