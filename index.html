@@ -28,10 +28,26 @@
     .box { text-align: center; color: #6b6b73; font-size: 13px; padding: 24px; }
     .box img { width: 220px; max-width: 64vw; animation: p 1.4s ease-in-out infinite; }
     .box p { letter-spacing: 2px; text-transform: uppercase; font-size: 11px; margin: 18px 0 0; }
-    .box a, .box button { display: none; margin-top: 14px; color: #111113; font: inherit; font-weight: 600; background: none; border: 0; text-decoration: underline; cursor: pointer; }
-    .box.slow a { display: inline-block; }
+    .box button { display: none; margin: 14px auto 0; color: #111113; font: inherit; font-weight: 600; background: none; border: 0; text-decoration: underline; cursor: pointer; }
+    .box.slow button, .box.offline button { display: block; }
     .box.offline img { animation: none; opacity: .5; }
-    .box.offline button { display: inline-block; }
+
+    /* Chrome en "Sitio para computadoras": la app no recibe los toques, se explica cómo volver a la vista de celular.
+       El tamaño se corrige con zoom porque en ese modo la página se dibuja a 980 px y se ve diminuta. */
+    .pc { display: none; max-width: 340px; padding: 28px 24px; text-align: left; color: #1e2329; font-size: 15px; line-height: 1.45; }
+    .loader.modo-pc .box { display: none; }
+    .loader.modo-pc .pc { display: block; }
+    .pc img { width: 150px; display: block; margin-bottom: 26px; }
+    .pc h1 { font-size: 22px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -.01em; }
+    .pc p { margin: 0 0 18px; color: #4b5360; }
+    .pc ol { margin: 0 0 22px; padding: 0; list-style: none; counter-reset: paso; }
+    .pc li { counter-increment: paso; position: relative; padding: 14px 14px 14px 52px; margin-bottom: 8px; background: #fff;
+      border: 1px solid #e3e6ea; border-radius: 12px; }
+    .pc li::before { content: counter(paso); position: absolute; left: 14px; top: 13px; width: 26px; height: 26px; border-radius: 50%;
+      background: #66160d; color: #fff; font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+    .pc .menu { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #f0f2f4; vertical-align: -6px; }
+    .pc small { display: block; color: #687180; font-size: 13px; }
+    .pc button { font: inherit; font-size: 13.5px; color: #687180; background: none; border: 0; padding: 6px 0; text-decoration: underline; cursor: pointer; }
     @keyframes p { 50% { opacity: .35; transform: scale(.94); } }
 
     /* Aviso para instalar la app en el celular */
@@ -56,8 +72,17 @@
     <div class="box" id="box">
       <img src="logo-configolsa.png" alt="Configolsa, confites y golosinas">
       <p id="estado">Cargando</p>
-      <a id="alt" target="_top">¿No carga? Ábrela aquí</a>
-      <button type="button" id="reintentar">Intentar de nuevo</button>
+      <button type="button" id="reintentar">¿No carga? Intentar de nuevo</button>
+    </div>
+    <div class="pc" id="pc" role="alertdialog" aria-labelledby="pc-t">
+      <img src="logo-configolsa.png" alt="Configolsa, confites y golosinas">
+      <h1 id="pc-t">Activa la vista para celular</h1>
+      <p id="pc-txt">Tu navegador está mostrando la versión para computadora y así la app no responde al tacto.</p>
+      <ol id="pc-pasos">
+        <li>Toca <span class="menu" aria-label="menú"><svg width="4" height="16" viewBox="0 0 4 16" fill="#1e2329"><circle cx="2" cy="2" r="1.8"/><circle cx="2" cy="8" r="1.8"/><circle cx="2" cy="14" r="1.8"/></svg></span> arriba a la derecha.</li>
+        <li>Desmarca <b>Sitio para computadoras</b>.<small>La página se vuelve a abrir sola, ya en vista de celular.</small></li>
+      </ol>
+      <button type="button" id="pc-seguir">Continuar de todos modos</button>
     </div>
   </div>
 
@@ -80,17 +105,15 @@
     var f = $('app'), box = $('box');
 
     var offline = false;
-    $('alt').href = APP;
     $('reintentar').onclick = function () { location.reload(); };
     f.onload = function () {
       setTimeout(function () {
-        if (offline) return;
+        if (offline || !f.getAttribute('src')) return;
         $('loader').classList.add('hide');
         // Se retira del todo para que nada quede encima de la app.
         setTimeout(function () { if (!offline) $('loader').classList.add('gone'); }, 400);
       }, 600);
     };
-    setTimeout(function () { box.classList.add('slow'); }, 9000);
 
     // Sin conexión: la portada abre desde el celular, pero la app necesita internet.
     function sinConexion() {
@@ -98,11 +121,11 @@
       f.removeAttribute('src');
       box.classList.add('offline');
       $('estado').textContent = 'Sin conexión a internet';
+      $('reintentar').textContent = 'Intentar de nuevo';
       $('loader').classList.remove('hide', 'gone');
       window.addEventListener('online', function () { location.reload(); });
     }
-    if (navigator.onLine === false) sinConexion();
-    else {
+    function cargar() {
       // ?app=1 le dice a la app que ya está instalada, para no sugerir instalarla otra vez.
       var params = [];
       if (instalada) params.push('app=1');
@@ -110,7 +133,35 @@
       f.src = APP + (params.length ? '?' + params.join('&') : '');
       // Prueba real de conexión contra el propio dominio (el service worker no la responde desde caché).
       fetch('manifest.webmanifest?ping=' + Date.now(), { cache: 'no-store' }).catch(sinConexion);
+      setTimeout(function () { box.classList.add('slow'); }, 9000);
     }
+
+    // Celular con "Sitio para computadoras" activado: pantalla táctil pequeña, pero la página se dibuja a ~980 px.
+    // En ese modo Chrome no entrega los toques a la app, así que se explica cómo desactivarlo.
+    function modoComputadora() {
+      try {
+        var tactil = navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches;
+        var pantalla = Math.min(screen.width, screen.height);
+        var ancho = document.documentElement.clientWidth;
+        return tactil && pantalla > 0 && pantalla < 600 && ancho > pantalla * 1.6;
+      } catch (e) { return false; }
+    }
+    function avisoModoComputadora() {
+      var pantalla = Math.min(screen.width, screen.height);
+      var pc = $('pc');
+      pc.style.zoom = String(document.documentElement.clientWidth / pantalla);
+      if (/macintosh/i.test(navigator.userAgent) && !/chrome|crios/i.test(navigator.userAgent)) {
+        // iPhone con Safari en "Solicitar sitio web de escritorio"
+        $('pc-pasos').innerHTML = '<li>Toca <b>aA</b> en la barra de direcciones.</li>'
+          + '<li>Elige <b>Solicitar sitio web móvil</b>.<small>La página se vuelve a abrir sola, ya en vista de celular.</small></li>';
+      }
+      $('loader').classList.add('modo-pc');
+      $('pc-seguir').onclick = function () { $('loader').classList.remove('modo-pc'); cargar(); };
+    }
+
+    if (navigator.onLine === false) sinConexion();
+    else if (modoComputadora()) avisoModoComputadora();
+    else cargar();
 
     // Permite instalarla y abrirla al instante desde la pantalla de inicio.
     if ('serviceWorker' in navigator) {
